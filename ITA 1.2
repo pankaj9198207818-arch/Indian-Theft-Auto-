@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+  <title>Indian Theft Auto</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #101820; font-family: system-ui, sans-serif; color: #fff; }
+    canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+    #hud {
+      position: fixed; top: 8px; left: 10px; right: 10px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      background: rgba(10, 16, 24, 0.72); border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 10px; padding: 6px 10px; font-size: 13px; pointer-events: none;
+    }
+    #bar {
+      position: fixed; top: 48px; left: 10px; display: flex; flex-wrap: wrap; gap: 6px;
+    }
+    button.chip {
+      background: rgba(15, 23, 42, 0.85); color: #fff; border: 1px solid rgba(255,255,255,0.25);
+      border-radius: 8px; padding: 5px 8px; font-size: 12px;
+    }
+    #joy {
+      position: fixed; left: 18px; bottom: 26px; width: 112px; height: 112px;
+      border-radius: 50%; background: rgba(255,255,255,0.14); border: 2px solid rgba(255,255,255,0.35);
+      touch-action: none;
+    }
+    #knob {
+      position: absolute; left: 36px; top: 36px; width: 40px; height: 40px;
+      border-radius: 50%; background: rgba(59,130,246,0.9);
+    }
+    #actions {
+      position: fixed; right: 18px; bottom: 28px; display: flex; gap: 12px;
+    }
+    .act {
+      width: 68px; height: 68px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.45);
+      color: #fff; font-weight: 700; font-size: 13px; touch-action: none;
+    }
+    #rideBtn { background: rgba(16,185,129,0.88); }
+    #shootBtn { background: rgba(239,68,68,0.9); }
+    #msg {
+      position: fixed; bottom: 106px; left: 50%; transform: translateX(-50%);
+      background: rgba(0,0,0,0.68); padding: 4px 10px; border-radius: 8px; font-size: 12px;
+      white-space: nowrap; pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="hud">
+    <span id="who">Jitendra Kumar • Casual</span>
+    <span id="zone">Kursi Bazaar</span>
+    <span id="cash">₹4,000 | Heat 0/5</span>
+  </div>
+  <div id="bar">
+    <button class="chip" id="charBtn">Switch Hero</button>
+    <button class="chip" id="outfitBtn">Outfit</button>
+    <button class="chip" id="vehBtn">Vehicle</button>
+    <button class="chip" id="gunBtn">Gun</button>
+    <button class="chip" id="pinBtn">Pin: Starter House</button>
+  </div>
+  <div id="msg">Pin: Starter House (Kursi Bazaar)</div>
+  <div id="joy"><div id="knob"></div></div>
+  <div id="actions">
+    <button class="act" id="rideBtn">Ride</button>
+    <button class="act" id="shootBtn">Shoot</button>
+  </div>
+  <script>
+    const c = document.getElementById('c'), ctx = c.getContext('2d');
+    const resize = () => { c.width = Math.min(window.innerWidth, 960); c.height = Math.min(window.innerHeight, 540); };
+    resize(); addEventListener('resize', resize);
+
+    const heroes = ['Jitendra Kumar', 'Lalita Chauhan'];
+    const outfits = ['Casual', 'Jacket', 'Formal Suit'];
+    const vehicles = ['Bullet 350', 'Alto K10', 'Verna', 'Thar', 'Scorpio', 'Fortuner', 'Helicopter'];
+    const guns = ['Pistol', 'Revolver', 'Shotgun', 'AK-47', 'Rifle'];
+    const zones = [
+      { name: 'Kursi Bazaar', z: 0 },
+      { name: 'Lucknow', z: 180 },
+      { name: 'Kannauj', z: 360 },
+      { name: 'Agra', z: 560 },
+      { name: 'Mathura', z: 760 },
+      { name: 'Noida Skyscraper', z: 960 },
+      { name: 'Delhi Bungalow', z: 1180 }
+    ];
+    const pins = [
+      { label: 'Starter House', x: -16, z: 24 },
+      { label: "Chacha Rashid's Garage", x: 16, z: 22 },
+      { label: 'Shops (Ammo/Clothes)', x: -18, z: 90 },
+      { label: 'Delhi Bungalow', x: 14, z: 1180 }
+    ];
+
+    let hi = 0, oi = 0, vi = 0, gi = 0, pi = 0;
+    let cash = 4000, heat = 0, riding = false;
+    let px = 0, pz = 0, yaw = 0, jx = 0, jy = 0, flash = 0;
+
+    const buildings = [];
+    for (let z = 12; z <= 1200; z += 36) {
+      const tall = z > 900 && z < 1030 ? 44 : 10 + (z % 16);
+      buildings.push({ x: -18, z, w: 9, h: tall, col: z > 900 ? '#38bdf8' : '#e2e8f0' });
+      buildings.push({ x: 18, z, w: 9, h: tall, col: z % 72 === 12 ? '#fde68a' : '#cbd5e1' });
+    }
+
+    const say = (t) => { document.getElementById('msg').textContent = t; };
+    const syncHud = () => {
+      document.getElementById('who').textContent = `${heroes[hi]} • ${outfits[oi]}`;
+      let cur = zones[0].name;
+      for (const z of zones) if (pz >= z.z - 40) cur = z.name;
+      document.getElementById('zone').textContent = cur;
+      document.getElementById('cash').textContent = `₹${cash.toLocaleString('en-IN')} | Heat ${heat.toFixed(1)}/5`;
+      document.getElementById('pinBtn').textContent = `Pin: ${pins[pi].label}`;
+      document.getElementById('rideBtn').textContent = riding ? 'Exit' : 'Ride';
+    };
+
+    document.getElementById('charBtn').onclick = () => { hi = (hi + 1) % heroes.length; syncHud(); };
+    document.getElementById('outfitBtn').onclick = () => { oi = (oi + 1) % outfits.length; syncHud(); };
+    document.getElementById('vehBtn').onclick = () => { vi = (vi + 1) % vehicles.length; say(`Selected: ${vehicles[vi]}`); };
+    document.getElementById('gunBtn').onclick = () => { gi = (gi + 1) % guns.length; say(`Equipped: ${guns[gi]}`); };
+    document.getElementById('pinBtn').onclick = () => { pi = (pi + 1) % pins.length; syncHud(); say(`Pinned: ${pins[pi].label}`); };
+    document.getElementById('rideBtn').onclick = () => {
+      riding = !riding;
+      syncHud();
+      say(riding ? `${vehicles[vi]} ready!` : 'On foot');
+    };
+    document.getElementById('shootBtn').onclick = () => {
+      flash = 6;
+      heat = Math.min(5, heat + 0.2);
+      cash += 250;
+      syncHud();
+      say(`Arre bhaago! ${guns[gi]} fired (+₹250)`);
+    };
+
+    const joy = document.getElementById('joy'), knob = document.getElementById('knob');
+    let jid = null;
+    const setJoy = (clientX, clientY) => {
+      const r = joy.getBoundingClientRect();
+      const dx = clientX - (r.left + r.width / 2), dy = clientY - (r.top + r.height / 2);
+      const max = 38, d = Math.hypot(dx, dy) || 1, k = Math.min(max, d) / d;
+      jx = (dx * k) / max; jy = (dy * k) / max;
+      knob.style.left = `${36 + dx * k}px`; knob.style.top = `${36 + dy * k}px`;
+    };
+    joy.addEventListener('pointerdown', (e) => { jid = e.pointerId; joy.setPointerCapture(jid); setJoy(e.clientX, e.clientY); });
+    joy.addEventListener('pointermove', (e) => { if (e.pointerId === jid) setJoy(e.clientX, e.clientY); });
+    const endJoy = () => { jid = null; jx = 0; jy = 0; knob.style.left = '36px'; knob.style.top = '36px'; };
+    joy.addEventListener('pointerup', endJoy); joy.addEventListener('pointercancel', endJoy);
+
+    const proj = (wx, wy, wz) => {
+      const dz = wz - pz;
+      if (dz <= 1.2) return null;
+      const s = (c.height * 0.92) / dz;
+      return { x: c.width / 2 + (wx - px) * s, y: c.height * 0.44 - wy * s + 18 * s * 0.14, s };
+    };
+
+    function loop() {
+      const spd = riding ? 1.55 : 0.65;
+      px = Math.max(-10, Math.min(10, px + jx * spd * 0.35));
+      pz = Math.max(0, Math.min(1210, pz - jy * spd));
+      if (flash > 0) flash--;
+
+      const w = c.width, h = c.height, hor = h * 0.44;
+      const sky = ctx.createLinearGradient(0, 0, 0, hor);
+      sky.addColorStop(0, '#1d4ed8'); sky.addColorStop(1, '#bae6fd');
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, w, hor);
+
+      ctx.fillStyle = pz > 680 && pz < 840 ? '#0284c7' : '#3f6212';
+      ctx.fillRect(0, hor, w, h - hor);
+
+      ctx.fillStyle = '#334155';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.44, hor); ctx.lineTo(w * 0.56, hor);
+      ctx.lineTo(w * 0.95, h); ctx.lineTo(w * 0.05, h);
+      ctx.closePath(); ctx.fill();
+
+      ctx.strokeStyle = '#facc15'; ctx.lineWidth = 3; ctx.setLineDash([16, 16]);
+      ctx.beginPath(); ctx.moveTo(w / 2, hor); ctx.lineTo(w / 2, h); ctx.stroke();
+      ctx.setLineDash([]);
+
+      for (let i = buildings.length - 1; i >= 0; i--) {
+        const b = buildings[i];
+        const dz = b.z - pz;
+        if (dz < 3 || dz > 190) continue;
+        const p = proj(b.x, 0, b.z);
+        if (!p) continue;
+        const bw = b.w * p.s, bh = b.h * p.s;
+        ctx.fillStyle = b.col;
+        ctx.fillRect(p.x - bw / 2, p.y - bh, bw, bh);
+        ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 1;
+        ctx.strokeRect(p.x - bw / 2, p.y - bh, bw, bh);
+      }
+
+      const pin = pins[pi];
+      const pp = proj(pin.x * 0.5, 10, pin.z);
+      if (pp && pin.z - pz < 260) {
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath(); ctx.arc(pp.x, pp.y, 7, 0, Math.PI * 2); ctx.fill();
+      }
+
+      const cx = w / 2, cy = h * 0.78;
+      if (riding) {
+        ctx.fillStyle = vi === 0 ? '#111827' : '#e11d48';
+        ctx.fillRect(cx - 34, cy - 22, 68, 36);
+        ctx.fillStyle = '#bae6fd';
+        ctx.fillRect(cx - 24, cy - 34, 48, 14);
+      } else {
+        ctx.fillStyle = oi === 2 ? '#111827' : oi === 1 ? '#b45309' : '#2563eb';
+        ctx.fillRect(cx - 12, cy - 42, 24, 34);
+        ctx.fillStyle = '#fed7aa';
+        ctx.beginPath(); ctx.arc(cx, cy - 52, 10, 0, Math.PI * 2); ctx.fill();
+      }
+      if (flash > 0) {
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath(); ctx.arc(cx + 18, cy - 32, 10, 0, Math.PI * 2); ctx.fill();
+      }
+
+      syncHud();
+      requestAnimationFrame(loop);
+    }
+    loop();
+  </script>
+</body>
+</html>
